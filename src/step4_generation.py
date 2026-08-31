@@ -1,16 +1,19 @@
 """
-Step 4: Generation - the final step of RAG.
+Step 4: Generation - now with a multi-question loop.
 
-We take the top-k retrieved chunks (from Step 3) and the user's question,
-combine them into a single prompt, and send that to an LLM. The LLM is
-instructed to answer using ONLY the provided context - this is what
-"grounds" the response and reduces hallucination.
+Instead of hardcoding one question and exiting, this version:
+1. Loads chunks + embeddings ONCE at startup (expensive step, done once)
+2. Loops, asking you for a question each time
+3. Retrieves + generates an answer for each question
+4. Exits when you type 'quit' or 'exit'
 
-This pickle is only for demo purposes - in a real system, you would likely use a more sophisticated retrieval mechanism (e.g., a vector database) and a more robust prompt construction method.
+This version uses the PDF embeddings created in step2_embeddings_pdf.py.
 """
-import numpy as np
-import pickle
+import os
+
 import anthropic
+import numpy as np
+
 from step3_retrieval import retrieve_top_k
 
 
@@ -33,10 +36,10 @@ Answer:"""
     return prompt
 
 
-def generate_answer(question: str, retrieved_chunks: list[tuple[str, float]]) -> str:
+def generate_answer(question: str, retrieved_chunks: list[tuple[str, float]],
+                     client: anthropic.Anthropic) -> str:
     prompt = build_prompt(question, retrieved_chunks)
 
-    client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from environment
     response = client.messages.create(
         model="claude-sonnet-4-5",
         max_tokens=500,
@@ -45,27 +48,43 @@ def generate_answer(question: str, retrieved_chunks: list[tuple[str, float]]) ->
     return response.content[0].text
 
 
-if __name__ == "__main__":
-    # Load everything saved from earlier steps
-    #chunk_embeddings = np.load("chunk_embeddings_demo.npy")
-    chunk_embeddings = np.load("chunk_embeddings.npy")
-    with open("vectorizer_demo.pkl", "rb") as f:
-        vectorizer = pickle.load(f)
+def main():
+    # --- One-time setup: load embeddings, chunks, and the API client ---
+    print("Loading embeddings and chunks...")
+    chunk_embeddings = np.load("chunk_embeddings_pdf.npy")
+
     with open("chunks.txt", "r", encoding="utf-8") as f:
         chunks = f.read().split("\n<<<CHUNK_SEP>>>\n")
 
-    question = "What is cosine similarity used for?"
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        raise RuntimeError(
+            "ANTHROPIC_API_KEY is not set. Export it in your shell before running step4."
+        )
 
-    # Step 3: Retrieve
-    retrieved = retrieve_top_k(question, vectorizer, chunk_embeddings, chunks, k=3)
+    client = anthropic.Anthropic(api_key=api_key)
 
-    print("=== Retrieved Context ===")
-    for chunk, score in retrieved:
-        print(f"(score: {score:.4f}) {chunk[:80]}...")
+    print(f"Ready. Loaded {len(chunks)} chunks.")
+    print("Ask a question about the document (type 'quit' or 'exit' to stop).\n")
 
-    print("\n=== Full Prompt Sent to LLM ===")
-    print(build_prompt(question, retrieved))
+    while True:
+        question = input("Your question: ").strip()
 
-    print("\n=== Generated Answer ===")
-    answer = generate_answer(question, retrieved)
-    print(answer)
+        if question.lower() in ("quit", "exit", ""):
+            print("Goodbye!")
+            break
+
+        retrieved = retrieve_top_k(question, chunk_embeddings, chunks, k=3)
+
+        try:
+            answer = generate_answer(question, retrieved, client)
+        except Exception as e:
+            print(f"\n[Error calling the API: {e}]\n")
+            continue
+
+        print(f"\nAnswer: {answer}\n")
+        print("-" * 60 + "\n")
+
+
+if __name__ == "__main__":
+    main()

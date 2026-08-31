@@ -5,6 +5,8 @@ We take the top-k retrieved chunks (from Step 3) and the user's question,
 combine them into a single prompt, and send that to an LLM. The LLM is
 instructed to answer using ONLY the provided context - this is what
 "grounds" the response and reduces hallucination.
+
+This pickle is only for demo purposes - in a real system, you would likely use a more sophisticated retrieval mechanism (e.g., a vector database) and a more robust prompt construction method.
 """
 import numpy as np
 import pickle

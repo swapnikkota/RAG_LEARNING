@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Project generated artifacts
+chunk_embeddings.npy
+chunk_embeddings_demo.npy
+vectorizer_demo.pkl
+chunks.txt
+
+# Environment / secrets
+.env
+.env.*
+*.log

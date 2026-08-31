@@ -1,0 +1,9 @@
+Retrieval-Augmented Generation (RAG) is a technique that combines information retrieval with text generation. Instead of relying solely on what a language model learned during training, RAG allows the model to look up relevant information from an external knowledge base at query time.
+
+The process begins with indexing. Documents are broken into smaller chunks, typically a few hundred tokens each. Each chunk is converted into a vector embedding using an embedding model. These embeddings capture the semantic meaning of the text, allowing similar concepts to be located near each other in vector space.
+
+When a user asks a question, that question is also converted into an embedding using the same model. A similarity search is then performed against the stored document embeddings to find the most relevant chunks. Cosine similarity is a common metric used for this comparison, measuring the angle between two vectors rather than their magnitude.
+
+The retrieved chunks are inserted into the prompt sent to the language model, along with the original question. The model is typically instructed to answer based only on the provided context. This grounds the response in actual source material, reducing hallucination and enabling the model to answer questions about information it was never trained on.
+
+Vector databases such as Chroma, Pinecone, Weaviate, and FAISS are commonly used to store and search embeddings efficiently at scale. For small projects, however, a simple in-memory list combined with NumPy can accomplish the same task without any external infrastructure.

@@ -20,6 +20,7 @@ chunk_embeddings_pdf.npy
 vectorizer_demo.pkl
 chunks.txt
 chunk_metadata.json
+chroma_db/
 
 # Environment / secrets
 .env

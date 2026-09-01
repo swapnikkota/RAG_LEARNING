@@ -1,31 +1,29 @@
 """
-Step 4: Generation - now with a multi-question loop.
+Step 4: Generation with citations - multi-question loop.
 
-Instead of hardcoding one question and exiting, this version:
-1. Loads chunks + embeddings ONCE at startup (expensive step, done once)
-2. Loops, asking you for a question each time
-3. Retrieves + generates an answer for each question
-4. Exits when you type 'quit' or 'exit'
-
-This version uses the PDF embeddings created in step2_embeddings_pdf.py.
+The LLM is instructed to tag each claim with [Source N], and after
+generating the answer, we print a citation key mapping [Source N] back
+to the actual filename + page it came from.
 """
-import os
-
-import anthropic
+import json
 import numpy as np
-
+import anthropic
 from step3_retrieval import retrieve_top_k
 
 
-def build_prompt(question: str, retrieved_chunks: list[tuple[str, float]]) -> str:
+def build_prompt(question: str, retrieved: list[tuple[str, float, dict]]) -> str:
     context = "\n\n".join(
         f"[Source {i+1}]\n{chunk}"
-        for i, (chunk, score) in enumerate(retrieved_chunks)
+        for i, (chunk, score, meta) in enumerate(retrieved)
     )
 
     prompt = f"""Answer the question using ONLY the context provided below.
 If the context does not contain enough information to answer, say so clearly -
 do not make up an answer.
+
+When you use information from a source, tag the relevant sentence with its
+source number in square brackets, like [Source 1] or [Source 2]. Use the
+exact source numbers shown below.
 
 Context:
 {context}
@@ -36,10 +34,15 @@ Answer:"""
     return prompt
 
 
-def generate_answer(question: str, retrieved_chunks: list[tuple[str, float]],
-                     client: anthropic.Anthropic) -> str:
-    prompt = build_prompt(question, retrieved_chunks)
+def print_citation_key(retrieved: list[tuple[str, float, dict]]):
+    print("Citation key:")
+    for i, (chunk, score, meta) in enumerate(retrieved, 1):
+        print(f"  [Source {i}] -> {meta['source']}, page {meta['page']} (relevance: {score:.3f})")
 
+
+def generate_answer(question: str, retrieved: list[tuple[str, float, dict]],
+                     client: anthropic.Anthropic) -> str:
+    prompt = build_prompt(question, retrieved)
     response = client.messages.create(
         model="claude-sonnet-4-5",
         max_tokens=500,
@@ -49,23 +52,17 @@ def generate_answer(question: str, retrieved_chunks: list[tuple[str, float]],
 
 
 def main():
-    # --- One-time setup: load embeddings, chunks, and the API client ---
-    print("Loading embeddings and chunks...")
-    chunk_embeddings = np.load("chunk_embeddings_pdf.npy")
-
+    print("Loading embeddings, chunks, and metadata...")
+    chunk_embeddings = np.load("chunk_embeddings.npy")
     with open("chunks.txt", "r", encoding="utf-8") as f:
         chunks = f.read().split("\n<<<CHUNK_SEP>>>\n")
+    with open("chunk_metadata.json", "r", encoding="utf-8") as f:
+        metadata = json.load(f)
 
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "ANTHROPIC_API_KEY is not set. Export it in your shell before running step4."
-        )
-
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic()
 
     print(f"Ready. Loaded {len(chunks)} chunks.")
-    print("Ask a question about the document (type 'quit' or 'exit' to stop).\n")
+    print("Ask a question about your PDFs (type 'quit' or 'exit' to stop).\n")
 
     while True:
         question = input("Your question: ").strip()
@@ -74,7 +71,7 @@ def main():
             print("Goodbye!")
             break
 
-        retrieved = retrieve_top_k(question, chunk_embeddings, chunks, k=3)
+        retrieved = retrieve_top_k(question, chunk_embeddings, chunks, metadata, k=3)
 
         try:
             answer = generate_answer(question, retrieved, client)
@@ -83,7 +80,8 @@ def main():
             continue
 
         print(f"\nAnswer: {answer}\n")
-        print("-" * 60 + "\n")
+        print_citation_key(retrieved)
+        print("\n" + "-" * 60 + "\n")
 
 
 if __name__ == "__main__":
